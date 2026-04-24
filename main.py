@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 
 from scraper import run_active_reports
 from converter import csv_to_xlsx
-from whatsapp import send_report_via_template, WhatsAppClient
+from whatsapp import send_report_via_template
 from reports import REPORTS
 
 
