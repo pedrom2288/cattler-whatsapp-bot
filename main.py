@@ -1,8 +1,8 @@
 """
 Orquestador principal. Flujo end-to-end:
 1. Scrapea los reportes activos de Cattler (CSV).
-2. Convierte cada CSV a XLSX.
-3. Envia cada XLSX por WhatsApp usando un template pre-aprobado
+2. Convierte cada CSV a PDF estilizado.
+3. Envia cada PDF por WhatsApp usando un template pre-aprobado
    (flujo autonomo, no requiere ventana de 24 hs abierta).
 4. Limpia los archivos temporales.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from scraper import run_active_reports
-from converter import csv_to_xlsx
+from converter import csv_to_pdf
 from whatsapp import send_report_via_template
 from reports import REPORTS
 
@@ -43,8 +43,6 @@ def main():
     # --- Config Template ---
     template_name = os.environ["WHATSAPP_TEMPLATE_NAME"]
     template_lang = os.environ.get("WHATSAPP_TEMPLATE_LANG", "es")
-    # Nombre del destinatario para usar en la variable {{1}} del body.
-    # Si hay multiples destinatarios, se usa el mismo nombre generico.
     recipient_name = os.environ.get("RECIPIENT_NAME", "Pedro")
 
     # --- Reportes ---
@@ -79,17 +77,16 @@ def main():
         if not csv_paths:
             raise RuntimeError("No se descargo ningun reporte")
 
-        # --- 2. Convertir cada CSV a XLSX ---
-        xlsx_paths: dict[str, tuple[str, Path]] = {}
+        # --- 2. Convertir cada CSV a PDF ---
+        pdf_paths: dict[str, tuple[str, Path]] = {}
         for key, csv_path in csv_paths.items():
             report_name = REPORTS[key]["name"]
-            print(f"Convirtiendo a XLSX: {csv_path.name}")
-            xlsx_path = csv_to_xlsx(csv_path, sheet_name=report_name)
-            xlsx_paths[key] = (report_name, xlsx_path)
+            print(f"Convirtiendo a PDF: {csv_path.name}")
+            pdf_path = csv_to_pdf(csv_path, report_title=report_name)
+            pdf_paths[key] = (report_name, pdf_path)
 
-        # --- 3. Enviar cada XLSX por WhatsApp usando el template ---
-        for key, (report_name, xlsx_path) in xlsx_paths.items():
-            # Variables del template (en orden {{1}}, {{2}}, {{3}})
+        # --- 3. Enviar cada PDF por WhatsApp usando el template ---
+        for key, (report_name, pdf_path) in pdf_paths.items():
             body_params = [
                 recipient_name,   # {{1}}
                 report_name,      # {{2}}
@@ -97,7 +94,7 @@ def main():
             ]
 
             send_report_via_template(
-                file_path=xlsx_path,
+                file_path=pdf_path,
                 recipients=recipients,
                 template_name=template_name,
                 language_code=template_lang,
@@ -108,7 +105,7 @@ def main():
             )
 
         print(
-            f"\n[OK] {len(xlsx_paths)} reporte(s) enviado(s) a {len(recipients)} destinatario(s)"
+            f"\n[OK] {len(pdf_paths)} reporte(s) enviado(s) a {len(recipients)} destinatario(s)"
         )
 
     except Exception as e:
@@ -118,12 +115,9 @@ def main():
         )
         print(f"[ERROR] {error_msg}", file=sys.stderr)
         traceback.print_exc()
-        # No mandamos notificacion de error por WhatsApp porque requiere ventana abierta
-        # o otro template. Los errores se ven en los logs de GitHub Actions.
         sys.exit(1)
 
     finally:
-        # --- 4. Limpieza ---
         if cleanup_after and download_path.exists():
             print(f"Limpiando {download_path}")
             try:
