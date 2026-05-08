@@ -67,6 +67,12 @@ SHEET_CATEGORY = {
 
 CATEGORY_ORDER = ["Ganaderos", "Otros", "Tareas", "Agricultura"]
 
+# Hojas a excluir del PDF aunque tengan datos. Para agregar o sacar de la lista,
+# usar el nombre exacto como aparece en el XLSX (case-sensitive, con tildes).
+EXCLUDED_SHEETS = {
+    "Raciones Cosechadas",
+}
+
 # Paleta
 HEADER_BG = colors.HexColor("#305496")
 HEADER_FG = colors.white
@@ -236,9 +242,12 @@ def _build_pdf(
 
 
 def _extract_non_empty_sheets(wb) -> list[tuple[str, list[list]]]:
-    """Devuelve solo las hojas que tienen filas de datos (no solo header)."""
+    """Devuelve solo las hojas que tienen filas de datos (no solo header) y no estan excluidas."""
     result = []
     for sheet_name in wb.sheetnames:
+        if sheet_name in EXCLUDED_SHEETS:
+            continue
+
         ws = wb[sheet_name]
         if ws.max_row <= 1:
             continue
