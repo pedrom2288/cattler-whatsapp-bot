@@ -34,10 +34,15 @@ ROW_ALT_BG = colors.HexColor("#F2F6FC")
 GRID_COLOR = colors.HexColor("#B4C6E7")
 
 
-def csv_to_pdf(csv_path: Path, report_title: str = "Reporte") -> Path:
+def csv_to_pdf(csv_path: Path, report_title: str = "Reporte", establishment: str = "") -> Path:
     """
     Convierte un CSV a PDF estilizado.
     Decide orientacion (portrait/landscape) segun cantidad de columnas.
+
+    Args:
+        csv_path: ruta del archivo CSV a convertir
+        report_title: titulo del reporte (aparece en el encabezado)
+        establishment: nombre del establecimiento (aparece arriba del titulo, opcional)
 
     Retorna el Path del nuevo archivo pdf.
     """
@@ -69,7 +74,7 @@ def csv_to_pdf(csv_path: Path, report_title: str = "Reporte") -> Path:
     )
 
     story = []
-    story.extend(_build_header(report_title))
+    story.extend(_build_header(report_title, establishment))
     story.append(_build_table(rows, num_cols))
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
@@ -96,10 +101,18 @@ def _read_csv(csv_path: Path) -> list[list[str]]:
     return rows
 
 
-def _build_header(title: str) -> list:
-    """Devuelve los elementos de cabecera del PDF (titulo + fecha)."""
+def _build_header(title: str, establishment: str = "") -> list:
+    """Devuelve los elementos de cabecera del PDF (establecimiento + titulo + fecha)."""
     styles = getSampleStyleSheet()
 
+    establishment_style = ParagraphStyle(
+        name="Establishment",
+        parent=styles["Normal"],
+        fontSize=10,
+        fontName="Helvetica-Bold",
+        textColor=colors.grey,
+        spaceAfter=2,
+    )
     title_style = ParagraphStyle(
         name="ReportTitle",
         parent=styles["Heading1"],
@@ -116,11 +129,14 @@ def _build_header(title: str) -> list:
     )
 
     date_str = datetime.now().strftime("%d/%m/%Y %H:%M")
-    return [
-        Paragraph(title, title_style),
-        Paragraph(f"Generado el {date_str}", subtitle_style),
-        Spacer(1, 4),
-    ]
+
+    elements = []
+    if establishment:
+        elements.append(Paragraph(establishment.upper(), establishment_style))
+    elements.append(Paragraph(title, title_style))
+    elements.append(Paragraph(f"Generado el {date_str}", subtitle_style))
+    elements.append(Spacer(1, 4))
+    return elements
 
 
 def _build_table(rows: list[list[str]], num_cols: int) -> Table:
@@ -219,10 +235,11 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) < 2:
-        print("Uso: python converter.py <archivo.csv> [titulo]")
+        print("Uso: python converter.py <archivo.csv> [titulo] [establecimiento]")
         sys.exit(1)
 
     src = Path(sys.argv[1])
     title = sys.argv[2] if len(sys.argv) > 2 else "Reporte"
-    out = csv_to_pdf(src, title)
+    establishment = sys.argv[3] if len(sys.argv) > 3 else ""
+    out = csv_to_pdf(src, title, establishment)
     print(f"Generado: {out}")

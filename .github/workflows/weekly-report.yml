@@ -43,6 +43,7 @@ jobs:
           WHATSAPP_TEMPLATE_NAME: ${{ vars.WHATSAPP_TEMPLATE_NAME }}
           WHATSAPP_TEMPLATE_LANG: ${{ vars.WHATSAPP_TEMPLATE_LANG }}
           RECIPIENT_NAME: ${{ vars.RECIPIENT_NAME }}
+          FEEDLOT_NAME: ${{ vars.FEEDLOT_NAME }}
           ACTIVE_REPORTS: ${{ vars.ACTIVE_REPORTS }}
           ENTREGAS_TIMEFRAME: ${{ vars.ENTREGAS_TIMEFRAME }}
           DOWNLOAD_DIR: ./downloads

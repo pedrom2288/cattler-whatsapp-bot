@@ -45,6 +45,9 @@ def main():
     template_lang = os.environ.get("WHATSAPP_TEMPLATE_LANG", "es")
     recipient_name = os.environ.get("RECIPIENT_NAME", "Pedro")
 
+    # --- Branding ---
+    establishment = os.environ.get("FEEDLOT_NAME", "")
+
     # --- Reportes ---
     active = [
         r.strip()
@@ -82,7 +85,7 @@ def main():
         for key, csv_path in csv_paths.items():
             report_name = REPORTS[key]["name"]
             print(f"Convirtiendo a PDF: {csv_path.name}")
-            pdf_path = csv_to_pdf(csv_path, report_title=report_name)
+            pdf_path = csv_to_pdf(csv_path, report_title=report_name, establishment=establishment)
             pdf_paths[key] = (report_name, pdf_path)
 
         # --- 3. Enviar cada PDF por WhatsApp usando el template ---
