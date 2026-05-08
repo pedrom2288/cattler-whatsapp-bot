@@ -48,6 +48,9 @@ jobs:
           ENTREGAS_TIMEFRAME: ${{ vars.ENTREGAS_TIMEFRAME }}
           DOWNLOAD_DIR: ./downloads
           CLEANUP_AFTER_SEND: 'true'
+	        FIELDDATA_URL: ${{ secrets.FIELDDATA_URL }}
+          FIELDDATA_USER: ${{ secrets.FIELDDATA_USER }}
+          FIELDDATA_PASSWORD: ${{ secrets.FIELDDATA_PASSWORD }}
         run: python main.py
 
       - name: Upload error screenshots on failure

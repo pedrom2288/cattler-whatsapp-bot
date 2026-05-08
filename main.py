@@ -1,12 +1,9 @@
 """
-Orquestador principal. Flujo end-to-end:
-1. Scrapea los reportes activos de Cattler (CSV).
+Orquestador principal multi-fuente. Flujo end-to-end:
+1. Scrapea reportes activos de TODAS las fuentes (Cattler, FieldData, etc).
 2. Convierte cada CSV a PDF estilizado.
-3. Envia cada PDF por WhatsApp usando un template pre-aprobado
-   (flujo autonomo, no requiere ventana de 24 hs abierta).
+3. Envia cada PDF por WhatsApp usando un template pre-aprobado.
 4. Limpia los archivos temporales.
-
-Diseniado para correr en GitHub Actions sin intervencion manual.
 """
 
 import os
@@ -17,20 +14,37 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
-from scraper import run_active_reports
+from scraper import run_active_reports, parse_active_reports_env
 from converter import csv_to_pdf
+from xlsx_converter import xlsx_to_pdf
 from whatsapp import send_report_via_template
-from reports import REPORTS
+from sources import SOURCES
+
+
+def get_report_name(report_key: str) -> str:
+    """Busca el 'name' visible de un reporte en cualquiera de las fuentes."""
+    for source in SOURCES.values():
+        if report_key in source.REPORTS:
+            return source.REPORTS[report_key]["name"]
+    return report_key.replace("_", " ").title()
+
+
+def convert_to_pdf(source_file: Path, report_name: str, establishment: str) -> Path:
+    """
+    Convierte el archivo descargado al PDF final, eligiendo el converter
+    apropiado segun la extension.
+    """
+    ext = source_file.suffix.lower()
+    if ext == ".csv":
+        return csv_to_pdf(source_file, report_title=report_name, establishment=establishment)
+    elif ext in (".xlsx", ".xls"):
+        return xlsx_to_pdf(source_file, report_title=report_name, establishment=establishment)
+    else:
+        raise ValueError(f"Extension no soportada: {ext} ({source_file.name})")
 
 
 def main():
     load_dotenv()
-
-    # --- Config Cattler ---
-    cattler_url = os.environ["CATTLER_URL"]
-    cattler_user = os.environ["CATTLER_USER"]
-    cattler_password = os.environ["CATTLER_PASSWORD"]
-    download_dir = os.environ.get("DOWNLOAD_DIR", "./downloads")
 
     # --- Config WhatsApp ---
     wa_phone_id = os.environ["WHATSAPP_PHONE_NUMBER_ID"]
@@ -43,35 +57,32 @@ def main():
     # --- Config Template ---
     template_name = os.environ["WHATSAPP_TEMPLATE_NAME"]
     template_lang = os.environ.get("WHATSAPP_TEMPLATE_LANG", "es")
-    recipient_name = os.environ.get("RECIPIENT_NAME", "Pedro")
+    recipient_name = os.environ.get("RECIPIENT_NAME", "Equipo")
 
     # --- Branding ---
     establishment = os.environ.get("FEEDLOT_NAME", "")
 
-    # --- Reportes ---
-    active = [
-        r.strip()
-        for r in os.environ.get("ACTIVE_REPORTS", "existencias").split(",")
-        if r.strip()
-    ]
+    # --- Reportes activos ---
+    active_str = os.environ.get("ACTIVE_REPORTS", "cattler:existencias")
+    active_by_source = parse_active_reports_env(active_str)
 
+    # Configs por reporte
     report_configs = {
         "entregas_alimentacion": {
             "timeframe": os.environ.get("ENTREGAS_TIMEFRAME", "Por dieta, Mensual"),
         },
     }
 
-    today = datetime.now().strftime("%d/%m/%Y")
+    # --- Otros ---
+    download_dir = os.environ.get("DOWNLOAD_DIR", "./downloads")
     cleanup_after = os.environ.get("CLEANUP_AFTER_SEND", "true").lower() == "true"
     download_path = Path(download_dir)
+    today = datetime.now().strftime("%d/%m/%Y")
 
     try:
         # --- 1. Scrapear todos los reportes ---
         csv_paths = run_active_reports(
-            url=cattler_url,
-            user=cattler_user,
-            password=cattler_password,
-            active_reports=active,
+            active_reports_by_source=active_by_source,
             download_dir=download_dir,
             report_configs=report_configs,
             headless=True,
@@ -80,15 +91,15 @@ def main():
         if not csv_paths:
             raise RuntimeError("No se descargo ningun reporte")
 
-        # --- 2. Convertir cada CSV a PDF ---
+        # --- 2. Convertir cada archivo descargado a PDF ---
         pdf_paths: dict[str, tuple[str, Path]] = {}
-        for key, csv_path in csv_paths.items():
-            report_name = REPORTS[key]["name"]
-            print(f"Convirtiendo a PDF: {csv_path.name}")
-            pdf_path = csv_to_pdf(csv_path, report_title=report_name, establishment=establishment)
+        for key, source_file in csv_paths.items():
+            report_name = get_report_name(key)
+            print(f"Convirtiendo a PDF: {source_file.name}")
+            pdf_path = convert_to_pdf(source_file, report_name, establishment)
             pdf_paths[key] = (report_name, pdf_path)
 
-        # --- 3. Enviar cada PDF por WhatsApp usando el template ---
+        # --- 3. Enviar cada PDF por WhatsApp ---
         for key, (report_name, pdf_path) in pdf_paths.items():
             body_params = [
                 recipient_name,   # {{1}}
@@ -113,7 +124,7 @@ def main():
 
     except Exception as e:
         error_msg = (
-            f"Error generando reportes Cattler ({today}):\n"
+            f"Error generando reportes ({today}):\n"
             f"{type(e).__name__}: {str(e)[:300]}"
         )
         print(f"[ERROR] {error_msg}", file=sys.stderr)
