@@ -19,6 +19,11 @@ from converter import csv_to_pdf
 from xlsx_converter import xlsx_to_pdf
 from whatsapp import send_report_via_template
 from sources import SOURCES
+from briefing import weather as briefing_weather
+from briefing import hacienda_prices as briefing_hacienda
+from briefing import grains_prices as briefing_grains
+from briefing import kpis as briefing_kpis
+from briefing.pdf import generate_briefing_pdf
 
 
 def get_report_name(report_key: str) -> str:
@@ -98,6 +103,33 @@ def main():
             print(f"Convirtiendo a PDF: {source_file.name}")
             pdf_path = convert_to_pdf(source_file, report_name, establishment)
             pdf_paths[key] = (report_name, pdf_path)
+
+        # --- 2.5. Generar Briefing Semanal (KPIs + Clima + Precios) ---
+        briefing_enabled = os.environ.get("BRIEFING_ENABLED", "true").lower() == "true"
+        if briefing_enabled:
+            try:
+                print("\nGenerando Briefing Semanal")
+                kpis_data = briefing_kpis.calculate_kpis(download_path)
+                weather_data = briefing_weather.get_weekly_forecast()
+                hacienda_data = briefing_hacienda.get_hacienda_prices()
+                grains_data = briefing_grains.get_grains_prices()
+
+                briefing_path = download_path / f"{datetime.now().strftime('%Y%m%d')}_briefing.pdf"
+                generate_briefing_pdf(
+                    output_path=briefing_path,
+                    kpis=kpis_data,
+                    weather=weather_data,
+                    hacienda=hacienda_data,
+                    grains=grains_data,
+                    establishment=establishment,
+                )
+                pdf_paths["briefing"] = ("Briefing Semanal", briefing_path)
+                print(f"Briefing generado: {briefing_path}")
+            except Exception as briefing_err:
+                # Si falla la generacion del briefing, lo logueamos pero
+                # NO rompemos el resto del flujo. Los demas reportes igual se envian.
+                print(f"[WARN] Briefing no se pudo generar: {briefing_err}")
+                traceback.print_exc()
 
         # --- 3. Enviar cada PDF por WhatsApp ---
         for key, (report_name, pdf_path) in pdf_paths.items():
