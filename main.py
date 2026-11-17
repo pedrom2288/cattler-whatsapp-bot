@@ -34,6 +34,18 @@ def get_report_name(report_key: str) -> str:
     return report_key.replace("_", " ").title()
 
 
+def se_manda_por_whatsapp(report_key: str) -> bool:
+    """
+    Reportes con "whatsapp": False se bajan y van a Drive, pero no se
+    convierten a PDF ni se envian. Es el caso de Planilla de Recorrido,
+    Inventario y el Excel de FieldData: los consumen las planillas, no la gente.
+    """
+    for source in SOURCES.values():
+        if report_key in source.REPORTS:
+            return source.REPORTS[report_key].get("whatsapp", True)
+    return True
+
+
 def convert_to_pdf(source_file: Path, report_name: str, establishment: str) -> Path:
     """
     Convierte el archivo descargado al PDF final, eligiendo el converter
@@ -83,6 +95,7 @@ def main():
     cleanup_after = os.environ.get("CLEANUP_AFTER_SEND", "true").lower() == "true"
     download_path = Path(download_dir)
     today = datetime.now().strftime("%d/%m/%Y")
+    todo_ok = False
 
     try:
         # --- 1. Scrapear todos los reportes ---
@@ -93,12 +106,19 @@ def main():
             headless=True,
         )
 
+        # --- 1b. Normalizar y dejar en Drive ---
+        from exports.publicar import publicar
+        publicar(csv_paths)
+
         if not csv_paths:
             raise RuntimeError("No se descargo ningun reporte")
 
         # --- 2. Convertir cada archivo descargado a PDF ---
         pdf_paths: dict[str, tuple[str, Path]] = {}
         for key, source_file in csv_paths.items():
+            if not se_manda_por_whatsapp(key):
+                print(f"{key}: solo para las planillas, no se envia")
+                continue
             report_name = get_report_name(key)
             print(f"Convirtiendo a PDF: {source_file.name}")
             pdf_path = convert_to_pdf(source_file, report_name, establishment)
@@ -153,6 +173,7 @@ def main():
         print(
             f"\n[OK] {len(pdf_paths)} reporte(s) enviado(s) a {len(recipients)} destinatario(s)"
         )
+        todo_ok = True
 
     except Exception as e:
         error_msg = (
@@ -164,7 +185,11 @@ def main():
         sys.exit(1)
 
     finally:
-        if cleanup_after and download_path.exists():
+        # Solo se limpia si el run salio bien. Si fallo, en downloads/ quedan las
+        # capturas de error y los diag_*.json, que son lo unico que permite
+        # arreglar un selector roto. Borrarlos antes del step de artifacts es la
+        # razon por la que el run del 21/08 quedo con "Artifacts -".
+        if cleanup_after and todo_ok and download_path.exists():
             print(f"Limpiando {download_path}")
             try:
                 shutil.rmtree(download_path)

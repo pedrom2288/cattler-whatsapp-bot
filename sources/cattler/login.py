@@ -11,11 +11,46 @@ def now() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _escribir(page, testid: str, valor: str) -> None:
+    """
+    Escribe en un campo de Cattler.
+
+    CAMBIO 18/09/2026 — Cattler dejó de renderizar los campos de login como
+    <input>. Ahora USERNAME_INPUT (y por las dudas PASSWORD_INPUT) son <div>
+    con data-testid. Playwright los encuentra pero .fill() NO funciona sobre
+    un div: "Element is not an <input>, <textarea> or [contenteditable]".
+
+    Estrategia: intentar .fill() primero (por si vuelve a ser input algún día);
+    si falla, hacer click en el elemento y escribir con el teclado, que anda
+    sobre cualquier cosa enfocable. Antes se limpia con Ctrl/Cmd+A + Backspace.
+    """
+    loc = page.get_by_test_id(testid)
+    loc.wait_for(state="visible", timeout=15_000)
+    try:
+        loc.fill(valor, timeout=3_000)
+        return
+    except Exception:
+        pass
+
+    # Fallback: el campo es un div. Foco + teclado.
+    loc.click()
+    try:
+        # por si hay un input real anidado adentro del div
+        inner = loc.locator("input, textarea, [contenteditable='true']").first
+        inner.wait_for(state="visible", timeout=1_500)
+        inner.click()
+    except Exception:
+        pass
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.type(valor, delay=25)
+
+
 def login(page, user: str, password: str) -> None:
     """Loguea en Cattler. Asume que la pagina ya esta cargada en la URL base."""
     print(f"[{now()}] [Cattler] Llenando credenciales")
-    page.get_by_test_id("USERNAME_INPUT").fill(user)
-    page.get_by_test_id("PASSWORD_INPUT").fill(password)
+    _escribir(page, "USERNAME_INPUT", user)
+    _escribir(page, "PASSWORD_INPUT", password)
     page.get_by_test_id("LOGIN_BUTTON").click()
     page.wait_for_load_state("networkidle")
     print(f"[{now()}] [Cattler] Login OK")
@@ -43,59 +78,21 @@ def go_back(page) -> None:
 
 def select_today_and_obtener_datos(page) -> None:
     """
-    Flujo nuevo de Cattler: seleccionar la fecha de hoy en el datepicker hace
-    aparecer el boton "Obtener Datos". Esta funcion abre el datepicker,
-    selecciona hoy, confirma con "Ok" y clickea "Obtener Datos".
+    Selecciona la fecha en el datepicker y clickea "Obtener Datos".
 
-    El dia se selecciona con data-testid="undefined.day_YYYY-MM-DD".
+    CAMBIO 28/08/2026 — el cuerpo se movió a sources/cattler/obtener_datos.py.
+    La firma queda igual para no tocar existencias.py ni
+    entregas_alimentacion.py. El selector del día ya no se ancla en el prefijo
+    "undefined." (que era un bug de Cattler y lo arreglaron): busca por sufijo
+    [data-testid$="day_AAAA-MM-DD"]. Si igual falla, deja un diagnóstico en
+    downloads/ con la lista real de botones y data-testid de la página.
+
+    OJO: Planilla de Recorrido NO tiene datepicker. Ese informe se baja por
+    sources/cattler/informes.py, que no pasa por acá.
     """
-    from datetime import date
+    from sources.cattler.obtener_datos import seleccionar_fecha_y_obtener
 
-    today = date.today()
-    day_testid = f"undefined.day_{today.strftime('%Y-%m-%d')}"
-
-    print(f"[{now()}] Abriendo selector de fecha")
-    # Abrir el datepicker. El campo FECHA esta cerca del label "FECHA".
-    # Probamos varias estrategias por robustez.
-    opened = False
-    for strategy in (
-        lambda: page.get_by_text("FECHA", exact=False).first.click(timeout=3000),
-        lambda: page.locator("input[type='text']").last.click(timeout=3000),
-    ):
-        try:
-            strategy()
-            opened = True
-            break
-        except Exception:
-            continue
-
-    # Esperar a que aparezca la grilla del calendario y clickear el dia de hoy
-    print(f"[{now()}] Seleccionando dia {today.strftime('%Y-%m-%d')}")
-    day_cell = page.get_by_test_id(day_testid)
-    day_cell.wait_for(state="visible", timeout=15_000)
-    day_cell.click()
-
-    # Confirmar con "Ok" si aparece
-    try:
-        ok_btn = page.get_by_role("button", name="Ok")
-        if ok_btn.count() > 0 and ok_btn.first.is_visible():
-            ok_btn.first.click()
-    except Exception:
-        pass
-
-    page.wait_for_load_state("networkidle")
-
-    # Ahora aparece "Obtener Datos"
-    print(f"[{now()}] Click en Obtener Datos")
-    obtener = page.get_by_role("button", name="Obtener Datos")
-    obtener.wait_for(state="visible", timeout=15_000)
-    obtener.click()
-    page.wait_for_load_state("networkidle")
-
-    # Esperar a que el boton CSV este disponible (= datos cargados)
-    print(f"[{now()}] Esperando que carguen los datos")
-    page.get_by_role("button", name="CSV").wait_for(state="visible", timeout=30_000)
-    page.wait_for_timeout(2000)
+    seleccionar_fecha_y_obtener(page)
 
 
 def _slugify(text: str) -> str:

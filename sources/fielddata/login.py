@@ -11,10 +11,40 @@ def now() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _ir_a_pestana_email(page) -> None:
+    """
+    CAMBIO 22/09/2026 — FieldData ahora abre el login en la pestaña 'WhatsApp'
+    por defecto. El formulario de email sigue igual (data-testid 'email',
+    'password', 'login-submit', todos <input> reales), pero está en la OTRA
+    pestaña, oculta. Por eso el bot esperaba 30s por un campo que existe pero
+    no está visible.
+
+    Solución: si el campo email no está visible, click en la pestaña 'Email'.
+    Si ya está visible (por si el layout vuelve a cambiar), no toca nada.
+    """
+    try:
+        page.get_by_test_id("email").wait_for(state="visible", timeout=2_000)
+        return
+    except Exception:
+        pass
+    for loc in (page.get_by_role("tab", name="Email"),
+                page.get_by_text("Email", exact=True)):
+        try:
+            loc.first.wait_for(state="visible", timeout=3_000)
+            loc.first.click()
+            page.wait_for_timeout(400)
+            return
+        except Exception:
+            continue
+
+
 def login(page, user: str, password: str) -> None:
     """Loguea en FieldData. Asume que la pagina ya esta cargada en la URL base."""
     print(f"[{now()}] [FieldData] Navegando a /login")
     page.goto("https://app.fielddata.ag/login")
+
+    # FieldData abre en la pestaña WhatsApp; pasar a la de Email primero.
+    _ir_a_pestana_email(page)
 
     # Esperar a que el form de login este disponible (mas confiable que networkidle
     # en SPAs con polling continuo)
