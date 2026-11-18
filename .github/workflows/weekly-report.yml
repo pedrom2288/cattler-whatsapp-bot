@@ -65,4 +65,3 @@ jobs:
             downloads/diag_*
           retention-days: 7
           if-no-files-found: ignore
-          if-no-files-found: ignore
