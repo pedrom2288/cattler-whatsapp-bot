@@ -32,7 +32,10 @@ RUTEO_CATTLER = (
 def _clasificar(ruta: Path):
     n = ruta.name.lower()
     if ruta.suffix.lower() == ".xlsx":
-        return ("fielddata", None)
+        # Solo el export completo (Datos > Descargar a Excel, 1 año) va a las
+        # planillas. El resumen semanal ahora sale del MISMO popup con 7 días y
+        # tiene las mismas hojas: si pasa, pisa los fd_* con una sola semana.
+        return ("fielddata", None) if "datos_fielddata" in n else (None, None)
     for fragmento, tipo in RUTEO_CATTLER:
         if fragmento in n:
             return ("cattler", tipo)
