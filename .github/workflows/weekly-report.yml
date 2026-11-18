@@ -51,6 +51,8 @@ jobs:
           FIELDDATA_URL: ${{ secrets.FIELDDATA_URL }}
           FIELDDATA_USER: ${{ secrets.FIELDDATA_USER }}
           FIELDDATA_PASSWORD: ${{ secrets.FIELDDATA_PASSWORD }}
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
         run: python main.py
 
       - name: Upload error screenshots on failure
@@ -58,6 +60,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: error-screenshots
-          path: downloads/error_*.png
+          path: |
+            downloads/error_*.png
+            downloads/diag_*
           retention-days: 7
+          if-no-files-found: ignore
           if-no-files-found: ignore
