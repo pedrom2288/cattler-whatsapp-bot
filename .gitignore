@@ -6,3 +6,6 @@ __pycache__/
 venv/
 *.png
 .DS_Store
+
+# archivos que deja Claude, no van al repo
+Claude outputs/
