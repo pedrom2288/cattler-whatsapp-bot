@@ -252,11 +252,18 @@ def _tactos(wb, since: date) -> Optional[dict]:
         return None
 
     header = list(rows[0])
+    idx_fecha = _col(header, ["fecha"])
     data_rows = []
     for row in rows[1:]:
         row = list(row)
-        if any(c not in (None, "") for c in row):
-            data_rows.append(row)
+        if not any(c not in (None, "") for c in row):
+            continue
+        # solo los de la semana (antes no filtraba y mostraba tactos viejos)
+        if idx_fecha is not None and idx_fecha < len(row):
+            f = row[idx_fecha]
+            if isinstance(f, datetime) and f.date() < since:
+                continue
+        data_rows.append(row)
 
     if not data_rows:
         return None
@@ -290,6 +297,8 @@ def _novedades(wb, since: date) -> Optional[dict]:
         fecha = None
         if idx_fecha is not None and idx_fecha < len(row) and isinstance(row[idx_fecha], datetime):
             fecha = row[idx_fecha].date()
+            if fecha < since:
+                continue
         nota = ""
         if idx_nota is not None and idx_nota < len(row) and row[idx_nota]:
             nota = str(row[idx_nota]).strip()
