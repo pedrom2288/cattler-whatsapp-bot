@@ -53,8 +53,8 @@ def _abrir_modal(page):
 
     # confirmar que el modal abrió
     try:
-        page.get_by_text("Descargar a Excel", exact=False).first.wait_for(
-            state="visible", timeout=8_000)
+        page.locator('text=/Descargar a Excel|Rango de fechas|RANGO DE FECHAS/i').first.wait_for(
+            state="visible", timeout=15_000)
     except Exception:
         ruta = diagnostico(page, "fd_modal")
         raise RuntimeError("Clickeé el ícono (%s) pero no abrió el modal. Ver %s.png"
@@ -109,9 +109,9 @@ def _descargar(page, download_dir: Path) -> Path:
 
 
 def download(page, download_dir: Path, **config) -> Path:
-    if URL_DASHBOARD not in page.url:
-        page.goto(URL_DASHBOARD)
-        page.wait_for_load_state("networkidle")
+    page.goto(URL_DASHBOARD)          # recarga: cierra cualquier modal que haya quedado abierto
+    page.get_by_text("Nueva Tarea").first.wait_for(state="visible", timeout=60_000)
+    page.wait_for_timeout(1500)
 
     print("[%s] [FieldData] Abriendo 'Descargar a Excel'" % now())
     _abrir_modal(page)

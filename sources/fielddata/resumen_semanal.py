@@ -27,26 +27,18 @@ def download(page, download_dir: Path, **config) -> Path:
 
     print(f"[{now()}] Rango de fechas: {date_from} -> {date_to}")
 
-    # Esperar a que cargue el header del dashboard (el texto "Nueva Tarea" es
-    # un indicador estable; aparece cuando el header termina de renderizar).
+    # CAMBIO 17/11/2026: el click en "svg.tabler-icon-download" ya no abre el
+    # popup. Se usa el mismo camino que datos_excel.py: recargar el dashboard y
+    # abrir "Descargar a Excel" con su cascada de selectores (deja diagnóstico
+    # en downloads/ si no lo encuentra).
+    from sources.fielddata import datos_excel as dx
     print(f"[{now()}] Esperando que cargue el dashboard")
+    page.goto(dx.URL_DASHBOARD)
     page.get_by_text("Nueva Tarea").first.wait_for(state="visible", timeout=60_000)
     page.wait_for_timeout(1500)
+    print(f"[{now()}] Abriendo 'Descargar a Excel'")
+    dx._abrir_modal(page)
 
-    # Click en el icono de descarga.
-    # El boton tiene un SVG de Tabler Icons (clase 'tabler-icon-download') que es
-    # estable. El aria-label "Descarga tus datos en Excel" solo aparece on-hover,
-    # asi que NO lo usamos. En su lugar clickeamos el SVG mismo.
-    print(f"[{now()}] Click en icono de descarga")
-    page.locator("svg.tabler-icon-download").first.click()
-    page.wait_for_timeout(1000)
-
-    # CAMBIO 17/11/2026: el popup ya no tiene placeholder "DD/MM/YYYY". Ahora es
-    # el modal "Descargar a Excel" con dos campos de fecha (RANGO DE FECHAS).
-    # Se busca el primer campo de texto del modal; si no se puede escribir la
-    # fecha, se sigue con el rango que trae (1 año) y kpis.py filtra a 7 días.
-    print(f"[{now()}] Esperando popup")
-    page.get_by_text("Descargar a Excel", exact=False).first.wait_for(state="visible", timeout=15_000)
     campo = None
     for loc in (page.get_by_placeholder("DD/MM/YYYY"),
                 page.locator('[role="dialog"] input:not([type="checkbox"])'),
