@@ -33,6 +33,7 @@ def now() -> str:
 def _abrir_modal(page):
     """El ícono de descarga de la barra superior. No tiene texto."""
     cands = [
+        ("testid excel", page.locator('[data-testid="excel-download-button"]')),
         ("aria-label", page.locator(
             '[aria-label*="descargar" i], [aria-label*="download" i], [aria-label*="excel" i]')),
         ("title", page.locator('[title*="descargar" i], [title*="excel" i]')),
@@ -53,8 +54,8 @@ def _abrir_modal(page):
 
     # confirmar que el modal abrió
     try:
-        page.locator('text=/Descargar a Excel|Rango de fechas|RANGO DE FECHAS/i').first.wait_for(
-            state="visible", timeout=15_000)
+        page.locator('input[placeholder="DD/MM/AAAA"]:visible, input[placeholder="DD/MM/YYYY"]:visible, '
+                     'label[for="date-range"]:visible').first.wait_for(state="visible", timeout=15_000)
     except Exception:
         ruta = diagnostico(page, "fd_modal")
         raise RuntimeError("Clickeé el ícono (%s) pero no abrió el modal. Ver %s.png"
@@ -62,29 +63,27 @@ def _abrir_modal(page):
     return desc
 
 
-def _asegurar_ganaderos(page):
+def _asegurar_ganaderos(page, categorias=("Ganaderos",)):
     """
-    'Ganaderos' trae las 8 hojas que consume Rodeos. Viene tildado por defecto;
-    esto solo lo vuelve a tildar si alguien lo destildó y quedó guardado.
+    Desde nov-2026 el modal trae todas las categorías destildadas. Se tildan las
+    pedidas. exact=True: "Ganaderos" no debe confundirse con "Movimientos Ganaderos".
     """
-    try:
-        cb = page.get_by_role("checkbox", name="Ganaderos", exact=False).first
-        cb.wait_for(state="visible", timeout=3_000)
-        if not cb.is_checked():
-            cb.check()
-            print("[%s] [FieldData] 'Ganaderos' estaba destildado, lo tildé" % now())
-        return True
-    except Exception:
-        # No poder verificarlo no es motivo para abortar: si falta la hoja,
-        # normalize.py lo corta después con ExportInvalido.
-        print("[%s] [FieldData] no pude verificar el check 'Ganaderos', sigo" % now())
-        return False
+    for cat in categorias:
+        try:
+            cb = page.get_by_role("checkbox", name=cat, exact=True).first
+            cb.wait_for(state="attached", timeout=3_000)
+            if not cb.is_checked():
+                cb.check(force=True)
+                print("[%s] [FieldData] tildé '%s'" % (now(), cat))
+        except Exception:
+            print("[%s] [FieldData] no pude tildar '%s', sigo" % (now(), cat))
+    return True
 
 
 def _descargar(page, download_dir: Path) -> Path:
     cands = [
         ("botón del modal", page.locator(
-            '[role="dialog"] button:has-text("Descargar"), .modal button:has-text("Descargar")')),
+            '[role="presentation"] button:has-text("Descargar"), [role="dialog"] button:has-text("Descargar")').last),
         ("por rol", page.get_by_role("button", name="Descargar", exact=True)),
         ("último Descargar", page.locator('button:has-text("Descargar")').last),
     ]

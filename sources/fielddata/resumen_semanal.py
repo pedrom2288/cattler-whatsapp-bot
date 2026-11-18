@@ -40,7 +40,7 @@ def download(page, download_dir: Path, **config) -> Path:
     dx._abrir_modal(page)
 
     campo = None
-    for loc in (page.get_by_placeholder("DD/MM/YYYY"),
+    for loc in (page.get_by_placeholder("DD/MM/AAAA"), page.get_by_placeholder("DD/MM/YYYY"),
                 page.locator('[role="dialog"] input:not([type="checkbox"])'),
                 page.locator('input:not([type="checkbox"]):not([type="hidden"])')):
         try:
@@ -68,18 +68,14 @@ def download(page, download_dir: Path, **config) -> Path:
         except Exception as e:
             print(f"[{now()}] ! no pude escribir la fecha ({e}); sigo con el rango por defecto")
 
-    # Marcar los 4 checkboxes (vienen desmarcados por default)
     print(f"[{now()}] Marcando categorias")
-    for label in ["Ganaderos", "Agricultura", "Tareas", "Otros"]:
-        try:
-            page.get_by_label(label, exact=True).check(timeout=5_000)
-        except Exception:
-            print(f"[{now()}] ! no pude verificar el check '{label}', sigo")
+    dx._asegurar_ganaderos(page, ("Ganaderos", "Agricultura", "Tareas", "Otros"))
 
-    # Click en Descargar
     print(f"[{now()}] Click en Descargar")
+    boton = page.locator('[role="presentation"] button:has-text("Descargar"), '
+                         '[role="dialog"] button:has-text("Descargar")').last
     with page.expect_download(timeout=60_000) as download_info:
-        page.get_by_role("button", name="Descargar", exact=True).click()
+        boton.click()
     xlsx_download = download_info.value
 
     return save_download(xlsx_download, download_dir, prefix="fielddata_resumen")
