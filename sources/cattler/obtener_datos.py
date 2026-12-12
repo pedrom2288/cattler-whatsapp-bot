@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 from pathlib import Path
 
 
@@ -28,14 +29,43 @@ def now() -> str:
 # ------------------------------------------------------------------ utilidad ---
 
 def _primero_visible(page, candidatos, timeout=3_000):
-    """Primer locator visible de la lista. (None, None) si ninguno aparece."""
-    for desc, loc in candidatos:
+    """
+    Primer locator visible de la lista. (None, None) si ninguno aparece.
+    Si no es el primero de la lista, avisa en el log: es la señal temprana de
+    que Cattler cambió algo en la pantalla aunque el bot haya seguido andando.
+    """
+    for i, (desc, loc) in enumerate(candidatos):
         try:
             loc.first.wait_for(state="visible", timeout=timeout)
+            if i > 0:
+                print("[AVISO] Cattler: se usó la alternativa '%s' (la principal no apareció). "
+                      "Puede que hayan cambiado la pantalla." % desc)
             return desc, loc.first
         except Exception:
             continue
     return None, None
+
+
+def clickeable(loc):
+    """
+    Cattler (React Native Web) pone el texto en un <div> y el onClick en un
+    contenedor de arriba con tabindex. Devuelve ese contenedor si existe; si
+    no, el mismo elemento.
+    """
+    try:
+        anc = loc.locator("xpath=ancestor-or-self::*[@tabindex or @role='button' or self::button or self::a][1]")
+        if anc.count() > 0:
+            return anc.first
+    except Exception:
+        pass
+    return loc
+
+
+# Textos posibles de los botones. Se buscan sin importar mayúsculas, acentos
+# de más o de menos, ni si el botón es <button>, <a> o un <div>.
+RE_CSV = re.compile(r"^\s*((desc(argar|\.)?|bajar|exportar|export(ar)?|download)\s*(a|en|como|to|as)?\s*)?\.?\s*csv\s*$", re.I)
+RE_CSV_LAXO = re.compile(r"csv", re.I)
+RE_OBTENER = re.compile(r"^\s*(obtener|generar|consultar|buscar|ver|get|generate|run)(\s+(los\s+)?(datos|reporte|informe|data|report))?\s*$", re.I)
 
 
 def diagnostico(page, etiqueta, carpeta="downloads"):
@@ -235,6 +265,7 @@ def click_obtener_datos(page, carpeta_diag="downloads"):
         ("has-text", page.locator('button:has-text("btener")')),
         ("texto suelto", page.get_by_text("OBTENER DATOS", exact=False)),
         ("testid", page.locator('[data-testid*="obtener" i], [data-testid*="fetch" i]')),
+        ("texto flexible", page.get_by_text(RE_OBTENER)),
     ]
     desc, loc = _primero_visible(page, cands, timeout=4_000)
     if loc is None:
@@ -248,6 +279,7 @@ def click_obtener_datos(page, carpeta_diag="downloads"):
     # click "real" lo intercepta otro div y reintenta 60 veces hasta el timeout.
     # Primero un click normal y corto; si lo tapan, force=True dispara el
     # onClick del elemento sin exigir que reciba el puntero.
+    loc = clickeable(loc)
     try:
         loc.click(timeout=4_000)
     except Exception:
@@ -258,15 +290,24 @@ def click_obtener_datos(page, carpeta_diag="downloads"):
 
 def esperar_resultado(page, timeout=90_000, carpeta_diag="downloads"):
     """
-    El informe se genera asincrónico. Termina cuando aparece DESCARGAR CSV.
+    El informe se genera asincrónico. Termina cuando aparece DESCARGAR CSV (desde dic-2026: DESC. CSV).
     Antes de eso la pantalla dice 'Reporte no generado'.
     """
     cands = [
+        # dic-2026: Cattler acortó el botón a "DESC. CSV" y es un div, no un <button>
+        ("desc. csv", page.get_by_text(RE_CSV)
+                      .or_(page.get_by_role("button", name="DESCARGAR CSV", exact=False))),
         ("descargar csv", page.get_by_role("button", name="DESCARGAR CSV", exact=False)),
         ("csv", page.get_by_role("button", name="CSV", exact=False)),
         ("texto csv", page.get_by_text("DESCARGAR CSV", exact=False)),
+        # último recurso: cualquier texto con "csv" que no sea de PDF/Excel
+        ("cualquier csv", page.get_by_text(RE_CSV_LAXO).filter(has_not_text=re.compile(r"pdf|excel|xls", re.I))),
     ]
-    desc, loc = _primero_visible(page, cands, timeout=timeout // 3)
+    # el primero cubre los dos textos del botón y espera el tiempo completo;
+    # los demás son un último intento rápido
+    desc, loc = _primero_visible(page, cands[:1], timeout=timeout)
+    if loc is None:
+        desc, loc = _primero_visible(page, cands[1:], timeout=3_000)
     if loc is None:
         ruta = diagnostico(page, "cattler_resultado", carpeta_diag)
         raise RuntimeError(

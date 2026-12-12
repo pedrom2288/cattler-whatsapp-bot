@@ -8,7 +8,8 @@ Se entra a la tarjeta y el botón OBTENER DATOS ya está ahí, arriba a la
 derecha. Por eso el informe que necesita la planilla de Feedlot no depende
 del datepicker roto.
 
-Los botones de descarga son DESCARGAR PDF y DESCARGAR CSV, no "CSV" a secas.
+Los botones de descarga eran DESCARGAR PDF y DESCARGAR CSV; desde dic-2026 dicen
+"DESC. CSV". obtener_datos busca el botón con un patrón flexible (RE_CSV).
 """
 
 from __future__ import annotations
@@ -74,7 +75,19 @@ def descargar(page, download_dir: Path, clave: str, fecha=None, **config) -> Pat
     _, boton_csv = od.esperar_resultado(page)
 
     print("[%s] Descargando CSV" % now())
-    with page.expect_download(timeout=60_000) as info:
-        boton_csv.click()
+    # primero el contenedor clickeable; si no dispara la descarga, el texto mismo
+    intentos = [od.clickeable(boton_csv), boton_csv]
+    info, ultimo_error = None, None
+    for n, el in enumerate(intentos):
+        try:
+            with page.expect_download(timeout=60_000 if n == len(intentos) - 1 else 25_000) as info:
+                el.click()
+            break
+        except Exception as e:
+            ultimo_error, info = e, None
+            print("[%s] La descarga no arrancó (intento %d), pruebo otra forma" % (now(), n + 1))
+    if info is None:
+        ruta = od.diagnostico(page, "cattler_descarga")
+        raise RuntimeError("Click en CSV pero no se descargó nada. Ver %s.png (%s)" % (ruta, ultimo_error))
 
     return save_download(info.value, download_dir, prefix=inf["prefijo"])

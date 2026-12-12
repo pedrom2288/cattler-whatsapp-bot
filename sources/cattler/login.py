@@ -7,6 +7,9 @@ from datetime import datetime
 from pathlib import Path
 
 
+RE_ATRAS = re.compile(r"^\s*(atr[aá]s|volver|back)\s*$", re.I)
+
+
 def now() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
@@ -51,7 +54,11 @@ def login(page, user: str, password: str) -> None:
     print(f"[{now()}] [Cattler] Llenando credenciales")
     _escribir(page, "USERNAME_INPUT", user)
     _escribir(page, "PASSWORD_INPUT", password)
-    page.get_by_test_id("LOGIN_BUTTON").click()
+    try:
+        page.get_by_test_id("LOGIN_BUTTON").click(timeout=10_000)
+    except Exception:
+        print("[AVISO] Cattler: no encontré LOGIN_BUTTON; pruebo con el texto del botón.")
+        page.get_by_text(re.compile(r"^\s*(ingresar|iniciar\s+sesi[oó]n|entrar|login|log\s*in|sign\s*in)\s*$", re.I)).first.click(timeout=10_000)
     page.wait_for_load_state("networkidle")
     print(f"[{now()}] [Cattler] Login OK")
 
@@ -61,18 +68,27 @@ def open_reports_menu(page) -> None:
     Abre el menu lateral de Reports.
     Si estamos dentro de otro reporte (hay boton ATRAS visible), vuelve atras primero.
     """
-    atras = page.get_by_text("ATRAS", exact=True)
+    atras = page.get_by_text(RE_ATRAS)
     if atras.count() > 0 and atras.first.is_visible():
         atras.first.click()
         page.wait_for_load_state("networkidle")
 
-    page.get_by_test_id("REPORTS").get_by_role("img").click()
+    menu = page.get_by_test_id("REPORTS")
+    try:
+        menu.get_by_role("img").first.click(timeout=8_000)
+    except Exception:
+        try:
+            menu.first.click(timeout=4_000)
+            print("[AVISO] Cattler: el menú REPORTS cambió (sin ícono img); clic en el contenedor.")
+        except Exception:
+            page.get_by_text(re.compile(r"^\s*(reportes|informes|reports)\s*$", re.I)).first.click(timeout=8_000)
+            print("[AVISO] Cattler: no encontré el testid REPORTS; entré por el texto del menú.")
     page.wait_for_load_state("networkidle")
 
 
 def go_back(page) -> None:
     """Vuelve atras desde la pantalla de un reporte al menu de Reports."""
-    page.get_by_text("ATRAS", exact=True).click()
+    page.get_by_text(RE_ATRAS).first.click()
     page.wait_for_load_state("networkidle")
 
 
